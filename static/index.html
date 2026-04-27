@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PolySignal — Prediction Market Intelligence</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body{background:#0a0c12;color:#e2e8f0;font-family:'Inter',system-ui,sans-serif}
+    .glass{background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.07)}
+    .glass-hover:hover{background:rgba(255,255,255,0.055);border-color:rgba(255,255,255,0.12)}
+    .tab-active{color:#fff;border-bottom:2px solid #6366f1}
+    .tab-inactive{color:#64748b;border-bottom:2px solid transparent}
+    .tab-inactive:hover{color:#94a3b8}
+    .signal-pill{display:inline-flex;align-items:center;font-weight:700;font-size:.7rem;
+      padding:.25rem .65rem;border-radius:9999px;letter-spacing:.05em}
+    .sp-strong-buy {background:#052e16;color:#4ade80;border:1px solid #166534}
+    .sp-buy        {background:#052e16;color:#86efac;border:1px solid #15803d}
+    .sp-hold       {background:#1c1400;color:#facc15;border:1px solid #854d0e}
+    .sp-sell       {background:#2d0a0a;color:#fca5a5;border:1px solid #991b1b}
+    .sp-strong-sell{background:#2d0a0a;color:#f87171;border:1px solid #b91c1c}
+    .cat-sports    {background:#1e1b4b;color:#a5b4fc;border:1px solid #3730a3}
+    .cat-elections {background:#1c0a2e;color:#d8b4fe;border:1px solid #6b21a8}
+    .badge-bullish {background:#052e16;color:#4ade80}
+    .badge-bearish {background:#2d0a0a;color:#f87171}
+    .badge-neutral {background:#1c1917;color:#a8a29e}
+    .spin{border:2px solid rgba(255,255,255,.1);border-top-color:#6366f1;border-radius:50%;
+      width:22px;height:22px;animation:spin .7s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .fade{animation:fade .35s ease}
+    @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+    input{background:#141720;border:1px solid rgba(255,255,255,.08);color:#e2e8f0}
+    input:focus{outline:none;border-color:#6366f1;box-shadow:0 0 0 2px rgba(99,102,241,.2)}
+    .search-item:hover{background:rgba(99,102,241,.15)}
+    ::-webkit-scrollbar{width:5px}::-webkit-scrollbar-thumb{background:#1e293b;border-radius:3px}
+    .div-bar-track{background:#1e293b;border-radius:9999px;height:6px;overflow:hidden}
+    .opp-card{transition:border-color .2s}
+    .opp-card:hover{border-color:rgba(255,255,255,.15)!important}
+    .return-badge{font-size:.68rem;font-weight:600;padding:.15rem .5rem;border-radius:4px}
+  </style>
+</head>
+<body class="min-h-screen">
+
+<!-- ── Header ─────────────────────────────────────────────────────────── -->
+<header class="border-b border-white/8 px-6 py-3.5 flex items-center justify-between sticky top-0 z-30" style="background:#0a0c12">
+  <div class="flex items-center gap-3">
+    <div class="w-7 h-7 rounded-md flex items-center justify-center font-bold text-white text-xs" style="background:#6366f1">PS</div>
+    <span class="font-semibold text-white">PolySignal</span>
+    <span class="text-xs text-slate-600 hidden sm:block">AI-Driven Prediction Market Intelligence</span>
+  </div>
+  <div id="statusBadge" class="flex items-center gap-2 text-xs">
+    <span class="w-1.5 h-1.5 rounded-full bg-slate-600"></span>
+    <span class="text-slate-500">connecting...</span>
+  </div>
+</header>
+
+<!-- ── Tabs ───────────────────────────────────────────────────────────── -->
+<div class="border-b border-white/8 px-6 flex gap-6">
+  <button onclick="switchTab('scanner')" id="tab-scanner"
+    class="tab-active py-3 text-sm font-medium transition">
+    Opportunities Scanner
+  </button>
+  <button onclick="switchTab('analyze')" id="tab-analyze"
+    class="tab-inactive py-3 text-sm font-medium transition">
+    Deep Analyze
+  </button>
+</div>
+
+<main class="max-w-6xl mx-auto px-4 sm:px-6 py-6">
+
+<!-- ═══════════════════════════ SCANNER TAB ═══════════════════════════ -->
+<div id="panel-scanner">
+
+  <!-- Controls bar -->
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div class="flex items-center gap-2">
+      <!-- Category filter -->
+      <div class="flex rounded-lg overflow-hidden border border-white/8">
+        <button onclick="setCat('all')"       id="cat-all"       class="px-3 py-1.5 text-xs font-medium transition bg-white/8 text-white">All</button>
+        <button onclick="setCat('sports')"    id="cat-sports"    class="px-3 py-1.5 text-xs font-medium transition text-slate-400">Sports</button>
+        <button onclick="setCat('elections')" id="cat-elections" class="px-3 py-1.5 text-xs font-medium transition text-slate-400">Elections</button>
+      </div>
+      <!-- Sort -->
+      <select id="sortSelect" onchange="sortCards()" class="rounded-lg px-3 py-1.5 text-xs border-white/8 text-slate-300">
+        <option value="opp_score">Best Opportunity</option>
+        <option value="divergence">Biggest Gap</option>
+        <option value="volume">Highest Volume</option>
+        <option value="expected_return">Best Return %</option>
+      </select>
+    </div>
+    <div class="flex items-center gap-3">
+      <span id="scanMeta" class="text-xs text-slate-500"></span>
+      <span id="refreshCountdown" class="text-xs text-slate-600"></span>
+      <button onclick="togglePause()" id="pauseBtn"
+        class="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-white/10 hover:border-white/20 transition text-slate-400 hover:text-white">
+        <svg id="pauseIcon" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+        <span id="pauseLabel">Pause</span>
+      </button>
+      <button onclick="loadOpportunities()" id="scanBtn"
+        class="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg transition"
+        style="background:#6366f1;color:#fff">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        Scan Now
+      </button>
+    </div>
+  </div>
+
+  <!-- Loading -->
+  <div id="scanLoading" class="hidden flex flex-col items-center justify-center py-20 gap-3">
+    <div class="spin"></div>
+    <p class="text-sm text-slate-400">Scanning markets and running AI research...</p>
+    <p class="text-xs text-slate-600">Analysing sports & election markets in parallel</p>
+  </div>
+
+  <!-- Empty -->
+  <div id="scanEmpty" class="hidden text-center py-20">
+    <p class="text-slate-400 text-sm">No opportunities found matching your filters.</p>
+    <p class="text-slate-600 text-xs mt-1">Try switching to "All" or waiting for higher-volume markets to open.</p>
+  </div>
+
+  <!-- Error -->
+  <div id="scanError" class="hidden glass rounded-xl p-4 border-red-500/20 mb-4">
+    <p id="scanErrorMsg" class="text-sm text-red-400"></p>
+  </div>
+
+  <!-- Cards grid -->
+  <div id="oppGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+
+</div><!-- /panel-scanner -->
+
+
+<!-- ═══════════════════════════ ANALYZE TAB ════════════════════════════ -->
+<div id="panel-analyze" class="hidden space-y-5">
+
+  <div class="glass rounded-2xl p-5 space-y-4">
+    <h2 class="text-white font-semibold text-sm">Deep Market Analysis</h2>
+
+    <!-- Market search -->
+    <div class="relative">
+      <label class="block text-xs text-slate-500 mb-1.5">Search Active Markets</label>
+      <input id="searchInput" type="text" placeholder="e.g. Fed, Bitcoin, Election..."
+        class="w-full rounded-lg px-3 py-2.5 text-sm placeholder-slate-600 transition"/>
+      <div id="searchResults" class="hidden absolute z-20 w-full mt-1 glass rounded-xl overflow-hidden shadow-2xl max-h-64 overflow-y-auto"></div>
+    </div>
+
+    <!-- Primary market -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div class="md:col-span-2">
+        <label class="block text-xs text-slate-500 mb-1.5">Market Title</label>
+        <input id="primaryTitle" type="text" placeholder="Will the Fed cut rates in 2025?"
+          class="w-full rounded-lg px-3 py-2.5 text-sm placeholder-slate-600 transition"/>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1.5">Token ID</label>
+        <input id="primaryToken" type="text" placeholder="0x..."
+          class="w-full rounded-lg px-3 py-2.5 text-sm placeholder-slate-600 font-mono transition"/>
+      </div>
+    </div>
+
+    <!-- Related markets -->
+    <div>
+      <div class="flex items-center justify-between mb-2">
+        <label class="text-xs text-slate-500">Related Markets <span class="text-slate-700">(for A/D breadth)</span></label>
+        <button onclick="addRelated()" class="text-xs text-indigo-400 hover:text-white transition">+ Add</button>
+      </div>
+      <div id="relatedList" class="space-y-2"></div>
+    </div>
+
+    <div class="flex gap-3">
+      <button id="analyzeBtn" onclick="runAnalysis()"
+        class="flex items-center gap-2 text-sm font-medium px-5 py-2.5 rounded-lg transition"
+        style="background:#6366f1;color:#fff">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+        Analyze
+      </button>
+      <button onclick="loadDemo()" class="text-sm text-slate-400 hover:text-white border border-white/8 hover:border-white/15 px-4 py-2.5 rounded-lg transition">
+        Load Demo
+      </button>
+    </div>
+  </div>
+
+  <!-- Analyze loading -->
+  <div id="analyzeLoading" class="hidden flex items-center justify-center py-16 gap-3">
+    <div class="spin"></div>
+    <p class="text-sm text-slate-400">Fetching market data and running research...</p>
+  </div>
+
+  <!-- Analyze error -->
+  <div id="analyzeError" class="hidden glass rounded-xl p-4">
+    <p id="analyzeErrorMsg" class="text-sm text-red-400"></p>
+  </div>
+
+  <!-- Results -->
+  <div id="analyzeResults" class="hidden fade space-y-4">
+
+    <!-- Signal banner -->
+    <div id="sigBanner" class="glass rounded-2xl p-5 border-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div>
+        <p class="text-xs text-slate-500 mb-1">Final Signal</p>
+        <p id="sigLabel" class="text-2xl font-bold tracking-wide"></p>
+        <p id="sigRationale" class="text-xs text-slate-400 mt-2 leading-relaxed max-w-lg"></p>
+      </div>
+      <div class="text-right shrink-0">
+        <p class="text-xs text-slate-500 mb-0.5">Divergence</p>
+        <p id="sigDiv" class="text-3xl font-bold"></p>
+        <p class="text-xs text-slate-600 mt-0.5">threshold &gt;15%</p>
+      </div>
+    </div>
+
+    <!-- Alert -->
+    <div id="sigAlert" class="hidden glass rounded-xl p-3.5 border border-yellow-500/30 bg-yellow-500/5">
+      <p id="sigAlertText" class="text-xs text-yellow-200 leading-relaxed"></p>
+    </div>
+
+    <!-- Metrics -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div class="glass rounded-xl p-4"><p class="text-xs text-slate-500 mb-1">Price</p><p id="mPrice" class="text-xl font-bold text-white"></p><p id="mPriceCtx" class="text-xs mt-0.5"></p></div>
+      <div class="glass rounded-xl p-4"><p class="text-xs text-slate-500 mb-1">VWAP</p><p id="mVwap"  class="text-xl font-bold text-white"></p><p id="mVwapCtx"  class="text-xs text-slate-500 mt-0.5">100-trade anchor</p></div>
+      <div class="glass rounded-xl p-4"><p class="text-xs text-slate-500 mb-1">Value Area 70%</p><p id="mVA"   class="text-lg font-bold text-white"></p><p id="mVACtx"   class="text-xs mt-0.5"></p></div>
+      <div class="glass rounded-xl p-4"><p class="text-xs text-slate-500 mb-1">AI Confidence</p><p id="mConf" class="text-xl font-bold text-white"></p><p id="mConfCtx" class="text-xs mt-0.5"></p></div>
+    </div>
+
+    <!-- Catalysts + A/D -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="glass rounded-2xl p-5">
+        <h3 class="text-sm font-semibold text-white mb-4">Tavily Evidence</h3>
+        <div id="catList" class="space-y-3"></div>
+        <p id="evSummary" class="text-xs text-slate-500 mt-4 leading-relaxed border-t border-white/5 pt-3 italic"></p>
+      </div>
+      <div class="space-y-3">
+        <div class="glass rounded-2xl p-5">
+          <h3 class="text-sm font-semibold text-white mb-3">Advance / Decline</h3>
+          <div id="adContent"><p class="text-xs text-slate-600">Add related markets to enable A/D.</p></div>
+        </div>
+        <div class="glass rounded-2xl p-5">
+          <h3 class="text-sm font-semibold text-white mb-1">4h Volume</h3>
+          <p id="mVol" class="text-2xl font-bold text-white"></p>
+          <p class="text-xs text-slate-500 mt-0.5 mb-3">USDC notional</p>
+          <div id="modeFlags" class="flex gap-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div><!-- /panel-analyze -->
+
+</main>
+
+<script>
+// ─────────────────────────── State ───────────────────────────────────────
+let currentCategory = 'all';
+let allOpportunities = [];
+let refreshTimer, countdownInterval, countdownSec = 300;
+
+// ─────────────────────────── Health ──────────────────────────────────────
+async function checkHealth(){
+  try{
+    const d = await fetch('/api/health').then(r=>r.json());
+    const dot  = document.querySelector('#statusBadge span:first-child');
+    const lbl  = document.querySelector('#statusBadge span:last-child');
+    if(d.market_live && d.research_live){
+      dot.className='w-1.5 h-1.5 rounded-full bg-green-400';
+      lbl.textContent='Live — Polymarket + Tavily';lbl.className='text-green-400 text-xs';
+    } else {
+      dot.className='w-1.5 h-1.5 rounded-full bg-yellow-400';
+      lbl.textContent=`Partial (market:${d.market_live?'LIVE':'MOCK'} research:${d.research_live?'LIVE':'MOCK'})`;
+      lbl.className='text-yellow-400 text-xs';
+    }
+  }catch{}
+}
+
+// ─────────────────────────── Tabs ────────────────────────────────────────
+function switchTab(t){
+  ['scanner','analyze'].forEach(id=>{
+    document.getElementById('panel-'+id).classList.toggle('hidden', id!==t);
+    const tab = document.getElementById('tab-'+id);
+    tab.className = (id===t?'tab-active':'tab-inactive')+' py-3 text-sm font-medium transition';
+  });
+}
+
+// ─────────────────────────── Category filter ─────────────────────────────
+function setCat(c){
+  currentCategory = c;
+  ['all','sports','elections'].forEach(id=>{
+    const btn = document.getElementById('cat-'+id);
+    if(id===c) btn.className='px-3 py-1.5 text-xs font-medium transition text-white'+(id===c?' bg-white/10':'');
+    else       btn.className='px-3 py-1.5 text-xs font-medium transition text-slate-400';
+  });
+  loadOpportunities();
+}
+
+// ─────────────────────────── Auto-refresh ────────────────────────────────
+let paused = false;
+
+function togglePause(){
+  paused = !paused;
+  const icon  = document.getElementById('pauseIcon');
+  const label = document.getElementById('pauseLabel');
+  const cd    = document.getElementById('refreshCountdown');
+  if(paused){
+    clearInterval(countdownInterval);
+    label.textContent = 'Resume';
+    icon.innerHTML = '<polygon points="5,3 19,12 5,21"/>';  // play icon
+    cd.textContent = 'Paused';
+    cd.style.color = '#f59e0b';
+  } else {
+    label.textContent = 'Pause';
+    icon.innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+    cd.style.color = '';
+    startCountdown();
+  }
+}
+
+function startCountdown(){
+  if(paused) return;
+  clearInterval(countdownInterval);
+  countdownSec = 300;
+  countdownInterval = setInterval(()=>{
+    if(paused) return;
+    countdownSec--;
+    const m = Math.floor(countdownSec/60), s = countdownSec%60;
+    document.getElementById('refreshCountdown').textContent =
+      `Auto-refresh in ${m}:${s.toString().padStart(2,'0')}`;
+    if(countdownSec<=0){
+      clearInterval(countdownInterval);
+      loadOpportunities();
+    }
+  },1000);
+}
+
+// ─────────────────────────── Scanner ─────────────────────────────────────
+async function loadOpportunities(){
+  showScanLoading();
+  try{
+    const r = await fetch(`/api/opportunities?category=${currentCategory}&limit=12`);
+    if(!r.ok){ const e=await r.json(); throw new Error(e.detail||'Error'); }
+    const d = await r.json();
+    allOpportunities = d.opportunities || [];
+
+    const meta = document.getElementById('scanMeta');
+    meta.textContent = `${d.scanned} markets scanned — ${d.filtered} with edge`;
+    if(d.mock_research) meta.textContent += ' (MOCK research)';
+
+    hideScanLoading();
+    if(allOpportunities.length===0){
+      document.getElementById('scanEmpty').classList.remove('hidden');
+      return;
+    }
+    document.getElementById('scanEmpty').classList.add('hidden');
+    sortCards();
+    startCountdown();
+  }catch(e){
+    hideScanLoading();
+    document.getElementById('scanError').classList.remove('hidden');
+    document.getElementById('scanErrorMsg').textContent = e.message;
+  }
+}
+
+function sortCards(){
+  const key = document.getElementById('sortSelect').value;
+  const sorted = [...allOpportunities].sort((a,b)=>b[key]-a[key]);
+  renderCards(sorted);
+}
+
+function renderCards(list){
+  const grid = document.getElementById('oppGrid');
+  grid.innerHTML = list.map((o,i)=>buildCard(o,i+1)).join('');
+  grid.classList.add('fade');
+  setTimeout(()=>grid.classList.remove('fade'),400);
+}
+
+function buildCard(o, rank){
+  const sigClass = sigPillClass(o.signal);
+  const catClass = o.category==='sports'?'cat-sports':'cat-elections';
+  const divPct   = (o.divergence*100).toFixed(1);
+  const aiPct    = (o.ai_confidence*100).toFixed(1);
+  const mktPct   = (o.price*100).toFixed(1);
+  const volFmt   = '$'+Number(o.volume).toLocaleString(undefined,{maximumFractionDigits:0});
+  const ret      = o.expected_return>0 ? `+${o.expected_return}%` : '';
+  const retCol   = o.signal.includes('BUY') ? '#4ade80' : '#f87171';
+
+  // Divergence bar: market price (left) vs AI confidence
+  const mktPos   = (o.price*100).toFixed(1);
+  const aiPos    = (o.ai_confidence*100).toFixed(1);
+  const barLeft  = Math.min(o.price, o.ai_confidence)*100;
+  const barWidth = Math.abs(o.divergence)*100;
+
+  const headlineHtml = o.top_headline ? `
+    <div class="mt-3 pt-3 border-t border-white/5">
+      <span class="text-xs px-1.5 py-0.5 rounded badge-${o.top_sentiment} mr-1.5">${o.top_sentiment.toUpperCase()}</span>
+      <span class="text-xs text-slate-400">${esc(o.top_headline.slice(0,90))}${o.top_headline.length>90?'...':''}</span>
+      ${o.top_url?`<a href="${esc(o.top_url)}" target="_blank" class="text-xs text-indigo-400 hover:text-white ml-1">link</a>`:''}
+    </div>` : '';
+
+  return `
+  <div class="opp-card glass rounded-2xl p-5 cursor-default">
+    <div class="flex items-start justify-between gap-3 mb-3">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="shrink-0 text-xs font-bold text-slate-600 w-5">#${rank}</span>
+        <span class="signal-pill ${sigClass}">${o.signal}</span>
+        <span class="signal-pill ${catClass}">${o.category.toUpperCase()}</span>
+      </div>
+      ${ret?`<span class="return-badge shrink-0" style="background:rgba(0,0,0,.4);color:${retCol}">${ret} potential</span>`:''}
+    </div>
+
+    <p class="text-sm font-medium text-white leading-snug mb-3">${esc(o.title)}</p>
+
+    <!-- Price disparity visual -->
+    <div class="mb-3">
+      <div class="flex justify-between text-xs text-slate-500 mb-1">
+        <span>Market <span class="text-white font-semibold">${mktPct}%</span></span>
+        <span class="text-indigo-400 font-semibold">Gap: ${divPct}%</span>
+        <span>AI <span class="text-white font-semibold">${aiPct}%</span></span>
+      </div>
+      <div class="div-bar-track">
+        <div class="h-full rounded-full" style="
+          margin-left:${barLeft}%;
+          width:${Math.max(barWidth,1)}%;
+          background:${o.signal.includes('BUY')?'#4ade80':o.signal.includes('SELL')?'#f87171':'#facc15'};
+          opacity:.8">
+        </div>
+      </div>
+      <div class="relative h-3 mt-0.5">
+        <span class="absolute text-xs" style="left:${mktPos}%;transform:translateX(-50%);color:#94a3b8">|</span>
+        <span class="absolute text-xs" style="left:${aiPos}%;transform:translateX(-50%);color:#818cf8">|</span>
+      </div>
+    </div>
+
+    <!-- Stats row -->
+    <div class="grid grid-cols-3 gap-2 text-center">
+      <div class="rounded-lg py-1.5" style="background:rgba(0,0,0,.3)">
+        <p class="text-xs text-slate-500">Volume 24h</p>
+        <p class="text-xs font-semibold text-white mt-0.5">${volFmt}</p>
+      </div>
+      <div class="rounded-lg py-1.5" style="background:rgba(0,0,0,.3)">
+        <p class="text-xs text-slate-500">Opp. Score</p>
+        <p class="text-xs font-semibold text-white mt-0.5">${(o.opp_score*100).toFixed(0)}/100</p>
+      </div>
+      <div class="rounded-lg py-1.5" style="background:rgba(0,0,0,.3)">
+        <p class="text-xs text-slate-500">Consensus</p>
+        <p class="text-xs font-semibold mt-0.5 ${o.consensus==='BULLISH'?'text-green-400':o.consensus==='BEARISH'?'text-red-400':'text-yellow-400'}">${o.consensus}</p>
+      </div>
+    </div>
+
+    ${headlineHtml}
+
+    <div class="flex justify-end mt-3">
+      <button onclick="deepAnalyze(${JSON.stringify(esc(o.title))},${JSON.stringify(esc(o.token_id))})"
+        class="text-xs text-indigo-400 hover:text-white border border-indigo-500/30 hover:border-indigo-400 px-3 py-1.5 rounded-lg transition">
+        Deep Analyze
+      </button>
+    </div>
+  </div>`;
+}
+
+function sigPillClass(s){
+  const m = {'STRONG BUY':'sp-strong-buy','BUY':'sp-buy','HOLD':'sp-hold','SELL':'sp-sell','STRONG SELL':'sp-strong-sell'};
+  return m[s]||'sp-hold';
+}
+
+function showScanLoading(){
+  document.getElementById('scanLoading').classList.remove('hidden');
+  document.getElementById('oppGrid').innerHTML = '';
+  document.getElementById('scanEmpty').classList.add('hidden');
+  document.getElementById('scanError').classList.add('hidden');
+  document.getElementById('scanBtn').disabled=true;
+  document.getElementById('scanBtn').style.opacity='.5';
+}
+function hideScanLoading(){
+  document.getElementById('scanLoading').classList.add('hidden');
+  document.getElementById('scanBtn').disabled=false;
+  document.getElementById('scanBtn').style.opacity='1';
+}
+
+// ─────────────────────────── Deep Analyze ────────────────────────────────
+function deepAnalyze(title, tokenId){
+  switchTab('analyze');
+  document.getElementById('primaryTitle').value = title;
+  document.getElementById('primaryToken').value = tokenId;
+  document.getElementById('relatedList').innerHTML='';
+  runAnalysis();
+}
+
+// ─────────────────────────── Market search ───────────────────────────────
+let _st;
+document.getElementById('searchInput').addEventListener('input',e=>{
+  clearTimeout(_st);
+  const q=e.target.value.trim();
+  if(q.length<2){hideSearch();return;}
+  _st=setTimeout(()=>doSearch(q),350);
+});
+document.addEventListener('click',e=>{
+  if(!e.target.closest('#searchInput')&&!e.target.closest('#searchResults'))hideSearch();
+});
+
+function hideSearch(){ document.getElementById('searchResults').classList.add('hidden'); }
+
+async function doSearch(q){
+  const box=document.getElementById('searchResults');
+  box.innerHTML='<div class="px-4 py-3 text-xs text-slate-500">Searching...</div>';
+  box.classList.remove('hidden');
+  try{
+    const d=await fetch(`/api/markets/search?q=${encodeURIComponent(q)}`).then(r=>r.json());
+    if(!d.results||!d.results.length){box.innerHTML='<div class="px-4 py-3 text-xs text-slate-500">No results.</div>';return;}
+    box.innerHTML=d.results.map(m=>`
+      <div class="search-item px-4 py-3 cursor-pointer border-b border-white/5 last:border-0"
+           onclick="selectMkt(${JSON.stringify(esc(m.title))},${JSON.stringify(esc(m.token_id))})">
+        <p class="text-sm text-white leading-snug">${esc(m.title)}</p>
+        <p class="text-xs text-slate-500 mt-0.5 font-mono">${m.token_id?m.token_id.slice(0,20)+'...':'no token'}</p>
+      </div>`).join('');
+  }catch{box.innerHTML='<div class="px-4 py-3 text-xs text-red-400">Search failed.</div>';}
+}
+
+function selectMkt(title,tok){
+  document.getElementById('primaryTitle').value=title;
+  document.getElementById('primaryToken').value=tok;
+  document.getElementById('searchInput').value='';
+  hideSearch();
+}
+
+// ─────────────────────────── Related markets ─────────────────────────────
+let _rc=0;
+function addRelated(title='',tok=''){
+  const id=++_rc;
+  const d=document.createElement('div');
+  d.id=`rel-${id}`;d.className='grid grid-cols-1 md:grid-cols-3 gap-2 items-center';
+  d.innerHTML=`
+    <div class="md:col-span-2">
+      <input type="text" placeholder="Related title" value="${esc(title)}"
+        class="w-full rounded-lg px-3 py-2 text-sm placeholder-slate-600 transition"
+        data-rel-title="${id}"/>
+    </div>
+    <div class="flex gap-2">
+      <input type="text" placeholder="0x..." value="${esc(tok)}"
+        class="flex-1 rounded-lg px-3 py-2 text-sm font-mono placeholder-slate-600 transition"
+        data-rel-token="${id}"/>
+      <button onclick="document.getElementById('rel-${id}').remove()"
+        class="text-slate-600 hover:text-red-400 transition px-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>`;
+  document.getElementById('relatedList').appendChild(d);
+}
+
+function loadDemo(){
+  document.getElementById('primaryTitle').value='Will the Fed cut rates in July 2025?';
+  document.getElementById('primaryToken').value='0xDEMO_TOKEN_001';
+  document.getElementById('relatedList').innerHTML='';_rc=0;
+  addRelated('Will the Fed cut rates at all in 2025?','0xDEMO_TOKEN_002');
+  addRelated('Will the Fed cut rates twice or more in 2025?','0xDEMO_TOKEN_003');
+}
+
+// ─────────────────────────── Analysis ────────────────────────────────────
+async function runAnalysis(){
+  const title  = document.getElementById('primaryTitle').value.trim();
+  const tokenId= document.getElementById('primaryToken').value.trim();
+  if(!title||!tokenId){showAnalyzeError('Enter a market title and token ID.');return;}
+
+  const related=[];
+  document.querySelectorAll('[data-rel-title]').forEach(el=>{
+    const rid=el.dataset.relTitle,t=el.value.trim();
+    const tok=document.querySelector(`[data-rel-token="${rid}"]`)?.value.trim();
+    if(t&&tok)related.push({title:t,token_id:tok});
+  });
+
+  showAnalyzeLoading();
+  try{
+    const r=await fetch('/api/analyze',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({primary:{title,token_id:tokenId},related}),
+    });
+    if(!r.ok){const e=await r.json();throw new Error(e.detail||'Error');}
+    renderAnalysis(await r.json());
+  }catch(e){showAnalyzeError(e.message);}
+}
+
+function renderAnalysis(d){
+  hideAnalyzeLoading();hideAnalyzeError();
+  const snap=d.snapshot,res=d.research,sig=d.signal;
+
+  // Signal banner
+  const sigColors={
+    'STRONG BUY':'#4ade80','BUY':'#86efac','HOLD':'#facc15',
+    'SELL':'#fca5a5','STRONG SELL':'#f87171'
+  };
+  const col=sigColors[sig]||'#facc15';
+  const banner=document.getElementById('sigBanner');
+  banner.style.borderColor=col+'44';
+  document.getElementById('sigLabel').textContent=sig;
+  document.getElementById('sigLabel').style.color=col;
+  document.getElementById('sigRationale').textContent=d.rationale;
+  const divEl=document.getElementById('sigDiv');
+  divEl.textContent=pct(d.divergence_score);
+  divEl.style.color=d.divergence_score>=0.15?'#4ade80':'#64748b';
+
+  // Alert
+  if(d.alert){
+    document.getElementById('sigAlert').classList.remove('hidden');
+    document.getElementById('sigAlertText').innerHTML=
+      `<strong>${d.alert.direction} DIVERGENCE:</strong> ${esc(d.alert.message)}`;
+  } else document.getElementById('sigAlert').classList.add('hidden');
+
+  // Metrics
+  const pvw=snap.price_vs_vwap;
+  document.getElementById('mPrice').textContent=pct(snap.current_price);
+  document.getElementById('mPriceCtx').textContent=`vs VWAP ${pvw>=0?'+':''}${pct(pvw)}`;
+  document.getElementById('mPriceCtx').className=`text-xs mt-0.5 ${pvw>=0?'text-green-400':'text-red-400'}`;
+  document.getElementById('mVwap').textContent=pct(snap.vwap);
+  document.getElementById('mVA').textContent=`${pct(snap.value_area_low)} – ${pct(snap.value_area_high)}`;
+  document.getElementById('mVACtx').textContent=snap.in_value_area?'Inside VA':'Outside VA';
+  document.getElementById('mVACtx').className=`text-xs mt-0.5 ${snap.in_value_area?'text-green-400':'text-yellow-400'}`;
+  document.getElementById('mConf').textContent=pct(res.confidence_score);
+  document.getElementById('mConfCtx').textContent=res.consensus_label;
+  document.getElementById('mConfCtx').className=`text-xs mt-0.5 ${res.consensus_label==='BULLISH'?'text-green-400':res.consensus_label==='BEARISH'?'text-red-400':'text-slate-400'}`;
+  document.getElementById('mVol').textContent='$'+snap.volume_4h.toLocaleString(undefined,{maximumFractionDigits:0});
+
+  // Catalysts
+  document.getElementById('catList').innerHTML=res.catalysts.map(c=>`
+    <div class="flex gap-2.5 items-start">
+      <span class="shrink-0 text-xs px-2 py-0.5 rounded-full mt-0.5 badge-${c.sentiment}">${c.sentiment.toUpperCase()}</span>
+      <div class="min-w-0">
+        <p class="text-sm text-white leading-snug">${esc(c.headline)}</p>
+        <div class="flex items-center gap-2 mt-0.5">
+          <span class="text-xs text-slate-500">${esc(c.source)}</span>
+          <span class="text-slate-700">·</span>
+          <span class="text-xs text-slate-500">${pct(c.weight)}</span>
+          ${c.url?`<a href="${esc(c.url)}" target="_blank" class="text-xs text-indigo-400 hover:text-white">link</a>`:''}
+        </div>
+      </div>
+    </div>`).join('');
+  document.getElementById('evSummary').textContent=res.evidence_summary;
+
+  // A/D
+  const ad=d.advance_decline;
+  const adEl=document.getElementById('adContent');
+  if(ad){
+    const dc=ad.dominant_direction==='BULLISH'?'text-green-400':ad.dominant_direction==='BEARISH'?'text-red-400':'text-yellow-400';
+    adEl.innerHTML=`
+      <div class="flex gap-4 mb-2">
+        <div><p class="text-xl font-bold text-green-400">${ad.bullish_count}</p><p class="text-xs text-slate-500">Up</p></div>
+        <div><p class="text-xl font-bold text-red-400">${ad.bearish_count}</p><p class="text-xs text-slate-500">Down</p></div>
+        <div><p class="text-xl font-bold text-slate-400">${ad.total_markets}</p><p class="text-xs text-slate-500">Total</p></div>
+      </div>
+      <p class="text-sm ${ad.confirmed?dc:'text-yellow-400'}">
+        ${ad.confirmed?'CONFIRMED '+ad.dominant_direction:'MIXED — no confirmation'}
+      </p>`;
+  } else adEl.innerHTML='<p class="text-xs text-slate-600">Add related markets to enable.</p>';
+
+  // Mode flags
+  document.getElementById('modeFlags').innerHTML=`
+    <span class="text-xs px-2 py-0.5 rounded-full ${d.modes.market_mock?'bg-yellow-900/40 text-yellow-400':'bg-green-900/40 text-green-400'}">
+      Market: ${d.modes.market_mock?'MOCK':'LIVE'}
+    </span>
+    <span class="text-xs px-2 py-0.5 rounded-full ${d.modes.research_mock?'bg-yellow-900/40 text-yellow-400':'bg-green-900/40 text-green-400'}">
+      Research: ${d.modes.research_mock?'MOCK':'LIVE'}
+    </span>`;
+
+  document.getElementById('analyzeResults').classList.remove('hidden');
+  document.getElementById('analyzeResults').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+function showAnalyzeLoading(){
+  document.getElementById('analyzeLoading').classList.remove('hidden');
+  document.getElementById('analyzeResults').classList.add('hidden');
+  document.getElementById('analyzeError').classList.add('hidden');
+  const btn=document.getElementById('analyzeBtn');btn.disabled=true;btn.style.opacity='.5';
+}
+function hideAnalyzeLoading(){
+  document.getElementById('analyzeLoading').classList.add('hidden');
+  const btn=document.getElementById('analyzeBtn');btn.disabled=false;btn.style.opacity='1';
+}
+function showAnalyzeError(msg){
+  hideAnalyzeLoading();
+  document.getElementById('analyzeError').classList.remove('hidden');
+  document.getElementById('analyzeErrorMsg').textContent=msg;
+}
+function hideAnalyzeError(){ document.getElementById('analyzeError').classList.add('hidden'); }
+
+// ─────────────────────────── Utils ───────────────────────────────────────
+function pct(v){ return (v*100).toFixed(2)+'%'; }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+// ─────────────────────────── Init ────────────────────────────────────────
+checkHealth();
+loadOpportunities();
+</script>
+</body>
+</html>
